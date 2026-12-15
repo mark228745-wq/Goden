@@ -56,18 +56,19 @@ class _ProductFormState extends State<ProductForm> {
       MaterialPageRoute(builder: (_) => const BarcodeScannerPage()),
     );
     if (scannedBarcode == null || !mounted) return;
+    final productCode = normalizeProductCode(scannedBarcode);
     setState(() {
       busy = true;
       error = null;
-      barcode = scannedBarcode;
+      barcode = productCode;
     });
     try {
-      final product = await foodFacts.lookup(scannedBarcode);
+      final product = await foodFacts.lookup(productCode);
       if (!mounted) return;
       if (product == null) {
         setState(
           () =>
-              error = 'Продукт не найден в каталоге. Введите название вручную.',
+              error = 'Код считан. Название продукта можно ввести вручную.',
         );
       } else {
         setState(() {

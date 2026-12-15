@@ -43,7 +43,18 @@ class _LoginPageState extends State<LoginPage> {
         );
       }
     } catch (e) {
-      if (mounted) setState(() => error = e.toString());
+      if (mounted) {
+        final details = e.toString().toLowerCase();
+        setState(
+          () => error =
+              creating &&
+                  (details.contains('over_email_send_rate_limit') ||
+                      details.contains('email rate limit'))
+              ? 'Слишком много писем подтверждения отправлено за короткое время. '
+                    'Подождите немного или повторите позже.'
+              : e.toString(),
+        );
+      }
     } finally {
       if (mounted) setState(() => busy = false);
     }

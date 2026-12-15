@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -8,50 +9,10 @@ import '../products/product.dart';
 List<Product> eligibleRecipeProducts(Iterable<Product> products) =>
     products.where((product) => product.daysLeft >= 0).toList();
 
-String? selectGeminiFlashModel(Map<String, dynamic> payload) {
-  final models = payload['models'];
-  if (models is! List) return null;
-
-  final candidates = models.whereType<Map<String, dynamic>>().where((model) {
-    final methods = model['supportedGenerationMethods'];
-    final id =
-        (model['baseModelId'] as String?) ??
-        (model['name'] as String?)?.replaceFirst('models/', '');
-    return methods is List &&
-        methods.contains('generateContent') &&
-        id != null &&
-        RegExp(r'^gemini-\d+(?:\.\d+)?-flash(?:-|$)').hasMatch(id);
-  }).toList();
-
-  candidates.sort((a, b) {
-    final aId = (a['baseModelId'] as String?) ?? a['name'] as String;
-    final bId = (b['baseModelId'] as String?) ?? b['name'] as String;
-    final aVersion = RegExp(r'^gemini-(\d+)(?:\.(\d+))?')
-        .firstMatch(aId.replaceFirst('models/', ''));
-    final bVersion = RegExp(r'^gemini-(\d+)(?:\.(\d+))?')
-        .firstMatch(bId.replaceFirst('models/', ''));
-    final major = (int.tryParse(bVersion?.group(1) ?? '') ?? 0).compareTo(
-      int.tryParse(aVersion?.group(1) ?? '') ?? 0,
-    );
-    if (major != 0) return major;
-    final minor = (int.tryParse(bVersion?.group(2) ?? '') ?? 0).compareTo(
-      int.tryParse(aVersion?.group(2) ?? '') ?? 0,
-    );
-    if (minor != 0) return minor;
-    final aPreview = aId.contains('preview') || aId.contains('experimental');
-    final bPreview = bId.contains('preview') || bId.contains('experimental');
-    return aPreview == bPreview ? aId.compareTo(bId) : (aPreview ? 1 : -1);
-  });
-
-  if (candidates.isEmpty) return null;
-  final selected = candidates.first;
-  return (selected['baseModelId'] as String?) ??
-      (selected['name'] as String?)?.replaceFirst('models/', '');
-}
-
 class GeminiRecipeService {
   GeminiRecipeService();
 
+  static const _model = 'gemini-3.5-flash-lite';
   static const _keyName = 'gemini_api_key';
   static const _storage = FlutterSecureStorage();
 
@@ -90,72 +51,60 @@ class GeminiRecipeService {
         })
         .join('\n');
 
-    final modelsUri = Uri.https(
-      'generativelanguage.googleapis.com',
-      '/v1beta/models',
-      {'pageSize': '1000'},
-    );
-    final modelsResponse = await http
-        .get(modelsUri, headers: {'x-goog-api-key': key})
-        .timeout(const Duration(seconds: 15));
-    if (modelsResponse.statusCode < 200 || modelsResponse.statusCode >= 300) {
-      if (modelsResponse.statusCode == 400 ||
-          modelsResponse.statusCode == 403) {
-        throw StateError(
-          'Gemini отклонил API key. Проверьте ключ и доступ к Gemini API.',
-        );
-      }
-      throw StateError(
-        'Не удалось получить список моделей Gemini (${modelsResponse.statusCode}).',
-      );
-    }
-
-    final model = selectGeminiFlashModel(
-      jsonDecode(modelsResponse.body) as Map<String, dynamic>,
-    );
-    if (model == null) {
-      throw StateError(
-        'Для этого Gemini API key не найдена доступная Flash-модель с generateContent.',
-      );
-    }
-
     final uri = Uri.https(
       'generativelanguage.googleapis.com',
-      '/v1beta/models/$model:generateContent',
+      '/v1beta/models/$_model:generateContent',
     );
-    final response = await http
-        .post(
-          uri,
-          headers: {'Content-Type': 'application/json', 'x-goog-api-key': key},
-          body: jsonEncode({
-            'systemInstruction': {
-              'parts': [
-                {
-                  'text':
-                      'Ты — кулинарный помощник приложения «Годен». '
-                      'Предлагай безопасные, практичные рецепты по имеющимся продуктам. '
-                      'Сначала используй продукты с ближайшим сроком годности. '
-                      'Не советуй употреблять просроченные продукты. Отвечай по-русски, '
-                      'указывай ингредиенты с количеством и пошаговое приготовление.',
-                },
-              ],
+    late final http.Response response;
+    try {
+      response = await http
+          .post(
+            uri,
+            headers: {
+              'Content-Type': 'application/json',
+              'x-goog-api-key': key,
             },
-            'contents': [
-              {
-                'role': 'user',
+            body: jsonEncode({
+              'systemInstruction': {
                 'parts': [
                   {
                     'text':
-                        'Продукты:\n$inventory\n\nПожелания: '
-                        '${request.trim().isEmpty ? 'предложи несколько вариантов' : request.trim()}',
+                        'Ты — кулинарный помощник приложения «Годен». '
+                        'Предлагай безопасные, практичные рецепты по имеющимся продуктам. '
+                        'Сначала используй продукты с ближайшим сроком годности. '
+                        'Не советуй употреблять просроченные продукты. Отвечай по-русски, '
+                        'указывай ингредиенты с количеством и пошаговое приготовление.',
                   },
                 ],
               },
-            ],
-            'generationConfig': {'temperature': 0.7, 'maxOutputTokens': 2048},
-          }),
-        )
-        .timeout(const Duration(seconds: 45));
+              'contents': [
+                {
+                  'role': 'user',
+                  'parts': [
+                    {
+                      'text':
+                          'Продукты:\n$inventory\n\nПожелания: '
+                          '${request.trim().isEmpty ? 'предложи несколько вариантов' : request.trim()}',
+                    },
+                  ],
+                },
+              ],
+              'generationConfig': {
+                'temperature': 0.7,
+                'maxOutputTokens': 2048,
+              },
+            }),
+          )
+          .timeout(const Duration(seconds: 60));
+    } on http.ClientException {
+      throw StateError(
+        'Соединение с Gemini прервано. Проверьте интернет или VPN и попробуйте ещё раз.',
+      );
+    } on TimeoutException {
+      throw StateError(
+        'Gemini не ответил за минуту. Попробуйте отправить запрос ещё раз.',
+      );
+    }
 
     if (response.statusCode < 200 || response.statusCode >= 300) {
       if (response.statusCode == 400 || response.statusCode == 403) {
