@@ -5,6 +5,20 @@ import '../products/open_food_facts_service.dart';
 import '../products/product.dart';
 import '../products/product_repository.dart';
 
+DateTime? parseExpiryDate(String value) {
+  final match = RegExp(
+    r'^(\d{1,2})[./](\d{1,2})[./](\d{4})$',
+  ).firstMatch(value.trim());
+  if (match == null) return null;
+
+  final day = int.parse(match.group(1)!);
+  final month = int.parse(match.group(2)!);
+  final year = int.parse(match.group(3)!);
+  final date = DateTime(year, month, day);
+  if (date.year != year || date.month != month || date.day != day) return null;
+  return date;
+}
+
 class ProductForm extends StatefulWidget {
   const ProductForm({super.key, this.product});
 
@@ -17,6 +31,7 @@ class ProductForm extends StatefulWidget {
 class _ProductFormState extends State<ProductForm> {
   final name = TextEditingController();
   final quantity = TextEditingController(text: '1');
+  final expiryInput = TextEditingController();
   final repo = ProductRepository();
   final foodFacts = const OpenFoodFactsService();
   DateTime? made;
@@ -37,6 +52,7 @@ class _ProductFormState extends State<ProductForm> {
       quantity.text = product.quantity.toString();
       made = product.manufacturedDate;
       expiry = product.expiryDate;
+      expiryInput.text = dateLabel(product.expiryDate);
       category = product.category;
       location = product.storageLocation;
       brand = product.brand;
@@ -64,6 +80,9 @@ class _ProductFormState extends State<ProductForm> {
       barcode = productCode;
       made = parsedCode.manufacturedDate ?? made;
       expiry = parsedCode.expiryDate ?? expiry;
+      if (parsedCode.expiryDate != null) {
+        expiryInput.text = dateLabel(parsedCode.expiryDate);
+      }
     });
     try {
       final product = await foodFacts.lookup(productCode);
@@ -88,10 +107,12 @@ class _ProductFormState extends State<ProductForm> {
   }
 
   Future<void> save() async {
-    if (name.text.trim().isEmpty || expiry == null) {
+    final parsedExpiry = parseExpiryDate(expiryInput.text);
+    if (name.text.trim().isEmpty || parsedExpiry == null) {
       setState(() => error = 'Укажите название и дату «Годен до».');
       return;
     }
+    expiry = parsedExpiry;
     final parsedQuantity = num.tryParse(quantity.text.trim());
     if (parsedQuantity == null || parsedQuantity <= 0) {
       setState(() => error = 'Количество должно быть больше нуля.');
@@ -153,6 +174,7 @@ class _ProductFormState extends State<ProductForm> {
   void dispose() {
     name.dispose();
     quantity.dispose();
+    expiryInput.dispose();
     super.dispose();
   }
 
@@ -225,13 +247,34 @@ class _ProductFormState extends State<ProductForm> {
           label: Text('Дата изготовления: ${dateLabel(made)}'),
         ),
         const SizedBox(height: 8),
-        OutlinedButton.icon(
-          onPressed: () async {
-            final d = await pick(expiry);
-            if (d != null) setState(() => expiry = d);
-          },
-          icon: const Icon(Icons.event_available_outlined),
-          label: Text('Годен до: ${dateLabel(expiry)}'),
+        TextField(
+          controller: expiryInput,
+          keyboardType: TextInputType.datetime,
+          onChanged: (value) => setState(() {
+            expiry = parseExpiryDate(value);
+            error = null;
+          }),
+          decoration: InputDecoration(
+            labelText: 'Годен до',
+            hintText: 'ДД.ММ.ГГГГ',
+            helperText: 'Например, 25.12.2026',
+            prefixIcon: const Icon(Icons.event_available_outlined),
+            suffixIcon: IconButton(
+              tooltip: 'Выбрать дату в календаре',
+              onPressed: busy
+                  ? null
+                  : () async {
+                      final d = await pick(expiry);
+                      if (d != null) {
+                        setState(() {
+                          expiry = d;
+                          expiryInput.text = dateLabel(d);
+                        });
+                      }
+                    },
+              icon: const Icon(Icons.calendar_today_outlined),
+            ),
+          ),
         ),
         if (error != null)
           Padding(
