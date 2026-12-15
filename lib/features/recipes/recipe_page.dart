@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-import '../products/product.dart';
 import '../products/product_repository.dart';
 import 'gemini_recipe_service.dart';
 
