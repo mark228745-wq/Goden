@@ -3,6 +3,27 @@ import 'package:goden/features/products/product.dart';
 import 'package:goden/features/recipes/gemini_recipe_service.dart';
 
 void main() {
+  test('selects the newest available Flash model supporting generation', () {
+    final selected = selectGeminiFlashModel({
+      'models': [
+        {
+          'baseModelId': 'gemini-2.5-flash',
+          'supportedGenerationMethods': ['generateContent'],
+        },
+        {
+          'baseModelId': 'gemini-3-flash-preview',
+          'supportedGenerationMethods': ['generateContent'],
+        },
+        {
+          'baseModelId': 'gemini-4-flash',
+          'supportedGenerationMethods': ['embedContent'],
+        },
+      ],
+    });
+
+    expect(selected, 'gemini-3-flash-preview');
+  });
+
   test('recipe ingredients exclude expired products but retain today', () {
     final today = DateTime.now();
 

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../core/config.dart';
 import '../../core/supabase_client.dart';
 
 class LoginPage extends StatefulWidget {
@@ -28,6 +29,7 @@ class _LoginPageState extends State<LoginPage> {
         final response = await supabase.auth.signUp(
           email: email.text.trim(),
           password: password.text,
+          emailRedirectTo: AppConfig.authCallbackUrl,
         );
         if (mounted && response.session == null) {
           setState(

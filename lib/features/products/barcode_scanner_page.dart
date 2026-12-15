@@ -29,7 +29,34 @@ class _BarcodeScannerPageState extends State<BarcodeScannerPage> {
     body: Stack(
       fit: StackFit.expand,
       children: [
-        MobileScanner(onDetect: onDetect),
+        MobileScanner(
+          onDetect: onDetect,
+          errorBuilder: (context, error, child) => Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(
+                    Icons.no_photography_outlined,
+                    color: Colors.white,
+                    size: 48,
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    error.errorCode == MobileScannerErrorCode.permissionDenied
+                        ? 'Нет доступа к камере. Разрешите приложению Goden '
+                              'использовать камеру в настройках Android.'
+                        : 'Не удалось запустить сканер (${error.errorCode.name}). '
+                              'Проверьте доступность камеры и попробуйте ещё раз.',
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(color: Colors.white),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
         Center(
           child: Container(
             width: 280,

@@ -19,6 +19,7 @@ application_index = list(root).index(application)
 
 for permission in (
     'android.permission.INTERNET',
+    'android.permission.CAMERA',
     'android.permission.WAKE_LOCK',
     'android.permission.POST_NOTIFICATIONS',
     'android.permission.ACCESS_NETWORK_STATE',
@@ -93,6 +94,51 @@ if not has_component('service', 'me.pushy.sdk.services.PushyJobService'):
             f'{{{ANDROID}}}name': 'me.pushy.sdk.services.PushyJobService',
             f'{{{ANDROID}}}permission': 'android.permission.BIND_JOB_SERVICE',
             f'{{{ANDROID}}}stopWithTask': 'false',
+        },
+    )
+
+main_activity = next(
+    (
+        element
+        for element in application.findall('activity')
+        if element.get(f'{{{ANDROID}}}name', '').endswith('.MainActivity')
+    ),
+    None,
+)
+if main_activity is None:
+    raise SystemExit('Android manifest has no MainActivity')
+
+callback_filter_exists = any(
+    any(
+        data.get(f'{{{ANDROID}}}scheme') == 'goden'
+        and data.get(f'{{{ANDROID}}}host') == 'auth-callback'
+        for data in intent_filter.findall('data')
+    )
+    for intent_filter in main_activity.findall('intent-filter')
+)
+if not callback_filter_exists:
+    intent_filter = ET.SubElement(main_activity, 'intent-filter')
+    ET.SubElement(
+        intent_filter,
+        'action',
+        {f'{{{ANDROID}}}name': 'android.intent.action.VIEW'},
+    )
+    ET.SubElement(
+        intent_filter,
+        'category',
+        {f'{{{ANDROID}}}name': 'android.intent.category.DEFAULT'},
+    )
+    ET.SubElement(
+        intent_filter,
+        'category',
+        {f'{{{ANDROID}}}name': 'android.intent.category.BROWSABLE'},
+    )
+    ET.SubElement(
+        intent_filter,
+        'data',
+        {
+            f'{{{ANDROID}}}scheme': 'goden',
+            f'{{{ANDROID}}}host': 'auth-callback',
         },
     )
 
