@@ -32,6 +32,10 @@ workflows:
         script: |
           python3 tool/configure_pushy_android.py
 
+      - name: Configure light, dark and themed launcher icons
+        script: |
+          python3 tool/configure_android_branding.py
+
       - name: Get Flutter dependencies
         script: |
           flutter pub get

@@ -72,12 +72,12 @@ class _LoginPageState extends State<LoginPage> {
                     width: 76,
                     height: 76,
                     decoration: BoxDecoration(
-                      color: const Color(0xFFE4F2E9),
+                      color: Theme.of(context).colorScheme.primaryContainer,
                       borderRadius: BorderRadius.circular(24),
                     ),
-                    child: const Icon(
+                    child: Icon(
                       Icons.eco_rounded,
-                      color: Color(0xFF238B62),
+                      color: Theme.of(context).colorScheme.primary,
                       size: 42,
                     ),
                   ),
@@ -92,8 +92,9 @@ class _LoginPageState extends State<LoginPage> {
                     creating
                         ? 'Создайте аккаунт, чтобы хранить продукты'
                         : 'Войдите, чтобы продолжить',
-                    style: Theme.of(context).textTheme.bodyLarge
-                        ?.copyWith(color: Colors.black54),
+                    style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
                   ),
                   const SizedBox(height: 28),
                   TextField(
@@ -111,11 +112,21 @@ class _LoginPageState extends State<LoginPage> {
                   ),
                   if (error != null) ...[
                     const SizedBox(height: 12),
-                    Text(error!, style: const TextStyle(color: Colors.red)),
+                    Text(
+                      error!,
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.error,
+                      ),
+                    ),
                   ],
                   if (message != null) ...[
                     const SizedBox(height: 12),
-                    Text(message!, style: const TextStyle(color: Colors.green)),
+                    Text(
+                      message!,
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.tertiary,
+                      ),
+                    ),
                   ],
                   const SizedBox(height: 20),
                   FilledButton(

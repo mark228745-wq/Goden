@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../core/app_theme_controller.dart';
 import '../../core/push_notification_service.dart';
 import '../../core/supabase_client.dart';
 import '../family/family_page.dart';
@@ -88,7 +89,10 @@ class _HomeShellState extends State<HomeShell> {
       appBar: AppBar(
         title: Row(
           children: [
-            const Icon(Icons.eco_rounded, color: Color(0xFF238B62)),
+            Icon(
+              Icons.eco_rounded,
+              color: Theme.of(context).colorScheme.primary,
+            ),
             const SizedBox(width: 8),
             Text(
               'Годен',
@@ -192,8 +196,9 @@ class _HomeShellState extends State<HomeShell> {
                 const SizedBox(height: 6),
                 Text(
                   'Следите за свежестью и ничего не забывайте',
-                  style: Theme.of(context).textTheme.bodyMedium
-                      ?.copyWith(color: Colors.black54),
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
                 ),
                 const SizedBox(height: 18),
                 Row(
@@ -245,7 +250,7 @@ class _HomeShellState extends State<HomeShell> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(icon, color: const Color(0xFF238B62)),
+          Icon(icon, color: Theme.of(context).colorScheme.primary),
           const SizedBox(height: 8),
           Text(
             value,
@@ -253,7 +258,10 @@ class _HomeShellState extends State<HomeShell> {
           ),
           Text(
             label,
-            style: const TextStyle(color: Colors.black54, fontSize: 12),
+            style: TextStyle(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+              fontSize: 12,
+            ),
           ),
         ],
       ),
@@ -279,8 +287,11 @@ class _HomeShellState extends State<HomeShell> {
           if (saved == true) reload();
         },
         leading: CircleAvatar(
-          backgroundColor: const Color(0xFFE8F3EC),
-          child: const Icon(Icons.eco_rounded, color: Color(0xFF238B62)),
+          backgroundColor: Theme.of(context).colorScheme.primaryContainer,
+          child: Icon(
+            Icons.eco_rounded,
+            color: Theme.of(context).colorScheme.primary,
+          ),
         ),
         title: Text(
           p.name,
@@ -289,7 +300,9 @@ class _HomeShellState extends State<HomeShell> {
         subtitle: Text(
           '${p.expiryDate.day.toString().padLeft(2, '0')}.${p.expiryDate.month.toString().padLeft(2, '0')}.${p.expiryDate.year} · $label',
           style: TextStyle(
-            color: urgent ? const Color(0xFFB65A37) : Colors.black54,
+            color: urgent
+                ? Theme.of(context).colorScheme.error
+                : Theme.of(context).colorScheme.onSurfaceVariant,
           ),
         ),
         trailing: PopupMenuButton<String>(
@@ -325,22 +338,21 @@ class _HomeShellState extends State<HomeShell> {
       const SizedBox(height: 8),
       Text(
         supabase.auth.currentUser?.email ?? 'Ваш аккаунт',
-        style: const TextStyle(color: Colors.black54),
+        style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
       ),
       if (pushRegistrationError != null) ...[
         const SizedBox(height: 8),
         Text(
           'Ошибка настроек push-уведомлений: $pushRegistrationError',
-          style: const TextStyle(color: Colors.red),
+          style: TextStyle(color: Theme.of(context).colorScheme.error),
         ),
       ],
       const SizedBox(height: 18),
+      _appearanceCard(),
+      const SizedBox(height: 10),
       Card(
         child: ListTile(
-          leading: const CircleAvatar(
-            backgroundColor: Color(0xFFE8F3EC),
-            child: Icon(Icons.family_restroom, color: Color(0xFF238B62)),
-          ),
+          leading: const CircleAvatar(child: Icon(Icons.family_restroom)),
           title: const Text('Семейный аккаунт'),
           subtitle: const Text('Общие продукты и совместное редактирование'),
           trailing: const Icon(Icons.chevron_right),
@@ -369,6 +381,103 @@ class _HomeShellState extends State<HomeShell> {
       ),
     ],
   );
+
+  Widget _appearanceCard() {
+    final settings = AppThemeController.instance;
+    return ListenableBuilder(
+      listenable: settings,
+      builder: (context, _) => Card(
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Оформление',
+                style: Theme.of(context).textTheme.titleMedium
+                    ?.copyWith(fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: 8),
+              DropdownButtonFormField<ThemeMode>(
+                initialValue: settings.themeMode,
+                decoration: const InputDecoration(labelText: 'Тема'),
+                items: const [
+                  DropdownMenuItem(
+                    value: ThemeMode.system,
+                    child: Text('Как на устройстве'),
+                  ),
+                  DropdownMenuItem(
+                    value: ThemeMode.light,
+                    child: Text('Светлая'),
+                  ),
+                  DropdownMenuItem(
+                    value: ThemeMode.dark,
+                    child: Text('Тёмная'),
+                  ),
+                ],
+                onChanged: settings.loaded
+                    ? (mode) {
+                        if (mode != null) _saveThemeMode(mode);
+                      }
+                    : null,
+              ),
+              const SizedBox(height: 14),
+              Text(
+                'Цветовая тема',
+                style: Theme.of(context).textTheme.bodyMedium,
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 4,
+                children: AppAccent.values
+                    .map(
+                      (accent) => ChoiceChip(
+                        label: Text(accent.label),
+                        avatar: CircleAvatar(
+                          backgroundColor: accent.seedColor,
+                          radius: 8,
+                        ),
+                        selected: settings.accent == accent,
+                        onSelected: settings.loaded
+                            ? (selected) {
+                                if (selected) _saveAccent(accent);
+                              }
+                            : null,
+                      ),
+                    )
+                    .toList(),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _saveThemeMode(ThemeMode mode) async {
+    try {
+      await AppThemeController.instance.setThemeMode(mode);
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Не удалось сохранить тему: $e')),
+        );
+      }
+    }
+  }
+
+  Future<void> _saveAccent(AppAccent accent) async {
+    try {
+      await AppThemeController.instance.setAccent(accent);
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Не удалось сохранить цвет: $e')),
+        );
+      }
+    }
+  }
 
   Future<void> _signOut() async {
     try {

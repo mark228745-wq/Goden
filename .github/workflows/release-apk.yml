@@ -6,7 +6,7 @@ on:
       tag:
         description: GitHub Release tag
         required: true
-        default: v0.1.2
+        default: v0.1.3
 
 permissions:
   contents: write
@@ -38,6 +38,9 @@ jobs:
 
       - name: Configure Pushy Android integration
         run: python3 tool/configure_pushy_android.py
+
+      - name: Configure light, dark and themed launcher icons
+        run: python3 tool/configure_android_branding.py
 
       - name: Get dependencies
         run: flutter pub get

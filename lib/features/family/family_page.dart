@@ -166,7 +166,9 @@ class _FamilyPageState extends State<FamilyPage> {
                         padding: const EdgeInsets.all(16),
                         child: Text(
                           _error!,
-                          style: const TextStyle(color: Colors.red),
+                          style: TextStyle(
+                            color: Theme.of(context).colorScheme.error,
+                          ),
                         ),
                       ),
                     ),

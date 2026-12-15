@@ -226,7 +226,10 @@ class _ProductFormState extends State<ProductForm> {
         if (error != null)
           Padding(
             padding: const EdgeInsets.only(top: 12),
-            child: Text(error!, style: const TextStyle(color: Colors.red)),
+            child: Text(
+              error!,
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
           ),
         const SizedBox(height: 20),
         FilledButton(

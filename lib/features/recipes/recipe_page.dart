@@ -173,7 +173,10 @@ class _RecipePageState extends State<RecipePage> {
       ),
       if (_error != null) ...[
         const SizedBox(height: 16),
-        Text(_error!, style: const TextStyle(color: Colors.red)),
+        Text(
+          _error!,
+          style: TextStyle(color: Theme.of(context).colorScheme.error),
+        ),
       ],
       if (_answer != null) ...[
         const SizedBox(height: 16),
