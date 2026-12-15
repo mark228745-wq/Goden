@@ -5,6 +5,9 @@ import 'package:http/http.dart' as http;
 
 import '../products/product.dart';
 
+List<Product> eligibleRecipeProducts(Iterable<Product> products) =>
+    products.where((product) => product.daysLeft >= 0).toList();
+
 class GeminiRecipeService {
   GeminiRecipeService();
 
@@ -28,11 +31,14 @@ class GeminiRecipeService {
     if (key == null || key.isEmpty) {
       throw StateError('Добавьте свой Gemini API key в настройках рецептов.');
     }
-    if (products.isEmpty) {
-      throw StateError('Добавьте продукты на кухню, чтобы подобрать рецепты.');
+    final usableProducts = eligibleRecipeProducts(products);
+    if (usableProducts.isEmpty) {
+      throw StateError(
+        'Нет продуктов с неистёкшим сроком годности. Добавьте продукты или проверьте даты.',
+      );
     }
 
-    final inventory = products
+    final inventory = usableProducts
         .map((product) {
           final expiry = product.daysLeft < 0
               ? 'просрочен на ${product.daysLeft.abs()} дн.'
@@ -48,37 +54,39 @@ class GeminiRecipeService {
       '/v1beta/models/gemini-2.5-flash:generateContent',
       {'key': key},
     );
-    final response = await http.post(
-      uri,
-      headers: {'Content-Type': 'application/json'},
-      body: jsonEncode({
-        'systemInstruction': {
-          'parts': [
-            {
-              'text':
-                  'Ты — кулинарный помощник приложения «Годен». '
-                  'Предлагай безопасные, практичные рецепты по имеющимся продуктам. '
-                  'Сначала используй продукты с ближайшим сроком годности. '
-                  'Не советуй употреблять просроченные продукты. Отвечай по-русски, '
-                  'указывай ингредиенты с количеством и пошаговое приготовление.',
+    final response = await http
+        .post(
+          uri,
+          headers: {'Content-Type': 'application/json'},
+          body: jsonEncode({
+            'systemInstruction': {
+              'parts': [
+                {
+                  'text':
+                      'Ты — кулинарный помощник приложения «Годен». '
+                      'Предлагай безопасные, практичные рецепты по имеющимся продуктам. '
+                      'Сначала используй продукты с ближайшим сроком годности. '
+                      'Не советуй употреблять просроченные продукты. Отвечай по-русски, '
+                      'указывай ингредиенты с количеством и пошаговое приготовление.',
+                },
+              ],
             },
-          ],
-        },
-        'contents': [
-          {
-            'role': 'user',
-            'parts': [
+            'contents': [
               {
-                'text':
-                    'Продукты:\n$inventory\n\nПожелания: '
-                    '${request.trim().isEmpty ? 'предложи несколько вариантов' : request.trim()}',
+                'role': 'user',
+                'parts': [
+                  {
+                    'text':
+                        'Продукты:\n$inventory\n\nПожелания: '
+                        '${request.trim().isEmpty ? 'предложи несколько вариантов' : request.trim()}',
+                  },
+                ],
               },
             ],
-          },
-        ],
-        'generationConfig': {'temperature': 0.7, 'maxOutputTokens': 2048},
-      }),
-    );
+            'generationConfig': {'temperature': 0.7, 'maxOutputTokens': 2048},
+          }),
+        )
+        .timeout(const Duration(seconds: 45));
 
     if (response.statusCode < 200 || response.statusCode >= 300) {
       if (response.statusCode == 400 || response.statusCode == 403) {

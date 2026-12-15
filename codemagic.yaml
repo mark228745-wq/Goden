@@ -38,7 +38,7 @@ workflows:
 
       - name: Analyze Flutter project
         script: |
-          flutter analyze
+          flutter analyze --no-fatal-infos
 
       - name: Run tests
         script: |

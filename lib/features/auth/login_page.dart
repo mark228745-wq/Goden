@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import '../../core/supabase_client.dart';
 
 class LoginPage extends StatefulWidget {
@@ -14,19 +15,33 @@ class _LoginPageState extends State<LoginPage> {
   bool creating = false;
   bool busy = false;
   String? error;
+  String? message;
 
   Future<void> submit() async {
-    setState(() { busy = true; error = null; });
+    setState(() {
+      busy = true;
+      error = null;
+      message = null;
+    });
     try {
       if (creating) {
-        await supabase.auth.signUp(email: email.text.trim(), password: password.text);
+        final response = await supabase.auth.signUp(
+          email: email.text.trim(),
+          password: password.text,
+        );
+        if (mounted && response.session == null) {
+          setState(
+            () => message = 'Проверьте почту и подтвердите регистрацию.',
+          );
+        }
       } else {
         await supabase.auth.signInWithPassword(
-          email: email.text.trim(), password: password.text,
+          email: email.text.trim(),
+          password: password.text,
         );
       }
     } catch (e) {
-      setState(() => error = e.toString());
+      if (mounted) setState(() => error = e.toString());
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -52,37 +67,79 @@ class _LoginPageState extends State<LoginPage> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Container(
-                    width: 76, height: 76,
+                    width: 76,
+                    height: 76,
                     decoration: BoxDecoration(
                       color: const Color(0xFFE4F2E9),
                       borderRadius: BorderRadius.circular(24),
                     ),
-                    child: const Icon(Icons.eco_rounded, color: Color(0xFF238B62), size: 42),
+                    child: const Icon(
+                      Icons.eco_rounded,
+                      color: Color(0xFF238B62),
+                      size: 42,
+                    ),
                   ),
                   const SizedBox(height: 24),
-                  Text('Годен', style: Theme.of(context).textTheme.headlineLarge?.copyWith(fontWeight: FontWeight.w700)),
+                  Text(
+                    'Годен',
+                    style: Theme.of(context).textTheme.headlineLarge
+                        ?.copyWith(fontWeight: FontWeight.w700),
+                  ),
                   const SizedBox(height: 8),
-                  Text(creating ? 'Создайте аккаунт, чтобы хранить продукты' : 'Войдите, чтобы продолжить',
-                    style: Theme.of(context).textTheme.bodyLarge?.copyWith(color: Colors.black54)),
+                  Text(
+                    creating
+                        ? 'Создайте аккаунт, чтобы хранить продукты'
+                        : 'Войдите, чтобы продолжить',
+                    style: Theme.of(context).textTheme.bodyLarge
+                        ?.copyWith(color: Colors.black54),
+                  ),
                   const SizedBox(height: 28),
-                  TextField(controller: email, keyboardType: TextInputType.emailAddress,
-                    decoration: const InputDecoration(labelText: 'Электронная почта')),
+                  TextField(
+                    controller: email,
+                    keyboardType: TextInputType.emailAddress,
+                    decoration: const InputDecoration(
+                      labelText: 'Электронная почта',
+                    ),
+                  ),
                   const SizedBox(height: 12),
-                  TextField(controller: password, obscureText: true,
-                    decoration: const InputDecoration(labelText: 'Пароль')),
+                  TextField(
+                    controller: password,
+                    obscureText: true,
+                    decoration: const InputDecoration(labelText: 'Пароль'),
+                  ),
                   if (error != null) ...[
                     const SizedBox(height: 12),
                     Text(error!, style: const TextStyle(color: Colors.red)),
                   ],
+                  if (message != null) ...[
+                    const SizedBox(height: 12),
+                    Text(message!, style: const TextStyle(color: Colors.green)),
+                  ],
                   const SizedBox(height: 20),
                   FilledButton(
                     onPressed: busy ? null : submit,
-                    style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 16)),
-                    child: Text(busy ? 'Подождите…' : creating ? 'Создать аккаунт' : 'Войти'),
+                    style: FilledButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(vertical: 16),
+                    ),
+                    child: Text(
+                      busy
+                          ? 'Подождите…'
+                          : creating
+                          ? 'Создать аккаунт'
+                          : 'Войти',
+                    ),
                   ),
                   TextButton(
-                    onPressed: busy ? null : () => setState(() { creating = !creating; error = null; }),
-                    child: Text(creating ? 'Уже есть аккаунт? Войти' : 'Создать аккаунт'),
+                    onPressed: busy
+                        ? null
+                        : () => setState(() {
+                            creating = !creating;
+                            error = null;
+                            message = null;
+                          }),
+                    child: Text(
+                      creating ? 'Уже есть аккаунт? Войти' : 'Создать аккаунт',
+                    ),
                   ),
                 ],
               ),

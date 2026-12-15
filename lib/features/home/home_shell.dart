@@ -83,7 +83,7 @@ class _HomeShellState extends State<HomeShell> {
 
   @override
   Widget build(BuildContext context) {
-    final titles = ['Моя кухня', 'Кухня', 'Рецепты', 'Профиль'];
+    final titles = ['Обзор кухни', 'Все продукты', 'Рецепты', 'Профиль'];
     return Scaffold(
       appBar: AppBar(
         title: Row(
@@ -112,7 +112,7 @@ class _HomeShellState extends State<HomeShell> {
           ? _profileBody()
           : tab == 2
           ? const RecipePage()
-          : _productsBody(titles[tab]),
+          : _productsBody(titles[tab], overview: tab == 0),
       floatingActionButton: tab < 2
           ? FloatingActionButton.extended(
               onPressed: () async {
@@ -152,7 +152,7 @@ class _HomeShellState extends State<HomeShell> {
     );
   }
 
-  Widget _productsBody(String title) {
+  Widget _productsBody(String title, {required bool overview}) {
     return FutureBuilder<List<Product>>(
       future: products,
       builder: (context, snapshot) {
@@ -169,7 +169,15 @@ class _HomeShellState extends State<HomeShell> {
             ),
           );
         final items = snapshot.data ?? [];
-        final urgent = items.where((p) => p.daysLeft <= 3).length;
+        final urgent = items
+            .where((p) => p.daysLeft >= 0 && p.daysLeft <= 3)
+            .toList();
+        final visibleItems = overview ? urgent : items;
+        final emptyMessage = overview
+            ? items.isEmpty
+                  ? 'Добавьте первый продукт и укажите дату «Годен до».'
+                  : 'В ближайшие 3 дня продукты не истекают.'
+            : 'Добавьте первый продукт и укажите дату «Годен до».';
         return RefreshIndicator(
           onRefresh: () async => reload(),
           child: ListView(
@@ -180,65 +188,50 @@ class _HomeShellState extends State<HomeShell> {
                 style: Theme.of(context).textTheme.headlineMedium
                     ?.copyWith(fontWeight: FontWeight.w700),
               ),
-              const SizedBox(height: 6),
-              Text(
-                'Следите за свежестью и ничего не забывайте',
-                style: Theme.of(context).textTheme.bodyMedium
-                    ?.copyWith(color: Colors.black54),
-              ),
-              const SizedBox(height: 18),
-              Row(
-                children: [
-                  Expanded(
-                    child: _stat(
-                      'В кухне',
-                      '${items.length}',
-                      Icons.inventory_2_outlined,
+              if (overview) ...[
+                const SizedBox(height: 6),
+                Text(
+                  'Следите за свежестью и ничего не забывайте',
+                  style: Theme.of(context).textTheme.bodyMedium
+                      ?.copyWith(color: Colors.black54),
+                ),
+                const SizedBox(height: 18),
+                Row(
+                  children: [
+                    Expanded(
+                      child: _stat(
+                        'В кухне',
+                        '${items.length}',
+                        Icons.inventory_2_outlined,
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: _stat(
-                      'Скоро истекает',
-                      '$urgent',
-                      Icons.schedule_rounded,
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: _stat(
+                        'Скоро истекает',
+                        '${urgent.length}',
+                        Icons.schedule_rounded,
+                      ),
                     ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 22),
+                  ],
+                ),
+                const SizedBox(height: 22),
+              ],
               Text(
-                'Ваши продукты',
+                overview ? 'Скоро истекает' : 'Все продукты',
                 style: Theme.of(context).textTheme.titleLarge
                     ?.copyWith(fontWeight: FontWeight.w700),
               ),
               const SizedBox(height: 10),
-              if (items.isEmpty)
-                const Card(
+              if (visibleItems.isEmpty)
+                Card(
                   child: Padding(
-                    padding: EdgeInsets.all(24),
-                    child: Column(
-                      children: [
-                        Icon(
-                          Icons.eco_outlined,
-                          size: 42,
-                          color: Color(0xFF238B62),
-                        ),
-                        SizedBox(height: 10),
-                        Text(
-                          'Пока здесь пусто',
-                          style: TextStyle(fontWeight: FontWeight.w600),
-                        ),
-                        SizedBox(height: 4),
-                        Text(
-                          'Добавьте первый продукт и укажите дату «Годен до».',
-                        ),
-                      ],
-                    ),
+                    padding: const EdgeInsets.all(24),
+                    child: Text(emptyMessage, textAlign: TextAlign.center),
                   ),
                 )
               else
-                ...items.map(_productCard),
+                ...visibleItems.map(_productCard),
             ],
           ),
         );
