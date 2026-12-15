@@ -56,19 +56,23 @@ class _ProductFormState extends State<ProductForm> {
       MaterialPageRoute(builder: (_) => const BarcodeScannerPage()),
     );
     if (scannedBarcode == null || !mounted) return;
-    final productCode = normalizeProductCode(scannedBarcode);
+    final parsedCode = parseProductCode(scannedBarcode);
+    final productCode = parsedCode.code;
     setState(() {
       busy = true;
       error = null;
       barcode = productCode;
+      made = parsedCode.manufacturedDate ?? made;
+      expiry = parsedCode.expiryDate ?? expiry;
     });
     try {
       final product = await foodFacts.lookup(productCode);
       if (!mounted) return;
       if (product == null) {
         setState(
-          () =>
-              error = 'Код считан. Название продукта можно ввести вручную.',
+          () => error =
+              'Код считан. Название можно ввести вручную; срок годности '
+              'заполнится автоматически, только если он есть в коде.',
         );
       } else {
         setState(() {
@@ -171,6 +175,11 @@ class _ProductFormState extends State<ProductForm> {
           onPressed: busy ? null : scan,
           icon: const Icon(Icons.qr_code_scanner),
           label: const Text('Сканировать штрихкод'),
+        ),
+        Text(
+          'Название и срок заполнятся по каталогу/коду, если эти данные доступны. '
+          'Проверьте срок на упаковке и укажите его вручную, если он не распознан.',
+          style: Theme.of(context).textTheme.bodySmall,
         ),
         const SizedBox(height: 12),
         TextField(

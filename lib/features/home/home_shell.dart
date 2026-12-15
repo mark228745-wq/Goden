@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/app_theme_controller.dart';
@@ -21,10 +22,12 @@ class HomeShell extends StatefulWidget {
 }
 
 class _HomeShellState extends State<HomeShell> {
+  static const _guideDismissedKey = 'first_run_guide_dismissed_v1';
   final repo = ProductRepository();
   int tab = 0;
   String? pushRegistrationError;
   bool? pushEnabled;
+  int? pushReminderHour;
   bool pushSettingsBusy = false;
   late Future<List<Product>> products = _bootstrap();
   late final RealtimeChannel _productChannel;
@@ -32,6 +35,9 @@ class _HomeShellState extends State<HomeShell> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      unawaited(_maybeShowFirstRunGuide());
+    });
     _productChannel = supabase
         .channel('products-${supabase.auth.currentUser?.id ?? 'anonymous'}')
         .onPostgresChanges(
@@ -44,11 +50,129 @@ class _HomeShellState extends State<HomeShell> {
     unawaited(_loadPushSettings());
   }
 
+  Future<void> _maybeShowFirstRunGuide() async {
+    try {
+      final preferences = await SharedPreferences.getInstance();
+      if (!mounted || preferences.getBool(_guideDismissedKey) == true) return;
+
+      const steps = <({IconData icon, String title, String text})>[
+        (
+          icon: Icons.qr_code_scanner,
+          title: 'Добавляйте продукты',
+          text:
+              'Нажмите «Добавить продукт», чтобы заполнить сведения вручную '
+              'или отсканировать штрихкод, QR-код или Data Matrix.',
+        ),
+        (
+          icon: Icons.event_available_outlined,
+          title: 'Следите за сроками',
+          text:
+              'Срок годности заполнится автоматически, только если он есть '
+              'в данных кода. Иначе сверьте его с упаковкой и укажите сами.',
+        ),
+        (
+          icon: Icons.family_restroom,
+          title: 'Поделитесь продуктами',
+          text:
+              'В профиле откройте «Семейный аккаунт»: создайте семью или '
+              'введите код приглашения. Участники увидят общий список.',
+        ),
+        (
+          icon: Icons.notifications_outlined,
+          title: 'Настройте помощников',
+          text:
+              'В профиле включаются push-напоминания и выбирается час их '
+              'отправки. В разделе «Рецепты» можно добавить свой Gemini API key.',
+        ),
+      ];
+      var step = 0;
+      await showDialog<void>(
+        context: context,
+        barrierDismissible: false,
+        builder: (dialogContext) => StatefulBuilder(
+          builder: (context, setDialogState) {
+            final current = steps[step];
+            Future<void> finishGuide() async {
+              try {
+                final saved = await preferences.setBool(
+                  _guideDismissedKey,
+                  true,
+                );
+                if (!saved) throw StateError('Не удалось сохранить настройку.');
+                if (context.mounted) Navigator.pop(context);
+              } catch (e) {
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text('Не удалось сохранить обучение: $e'),
+                    ),
+                  );
+                }
+              }
+            }
+
+            return AlertDialog(
+              icon: Icon(current.icon, size: 38),
+              title: Text(current.title),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(current.text),
+                  const SizedBox(height: 16),
+                  Text(
+                    'Шаг ${step + 1} из ${steps.length}',
+                    style: Theme.of(context).textTheme.labelMedium,
+                  ),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: TextButton(
+                      onPressed: finishGuide,
+                      child: const Text('Больше не показывать'),
+                    ),
+                  ),
+                ],
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(dialogContext),
+                  child: const Text('Позже'),
+                ),
+                if (step > 0)
+                  TextButton(
+                    onPressed: () => setDialogState(() => step--),
+                    child: const Text('Назад'),
+                  ),
+                FilledButton(
+                  onPressed: step == steps.length - 1
+                      ? finishGuide
+                      : () => setDialogState(() => step++),
+                  child: Text(step == steps.length - 1 ? 'Готово' : 'Далее'),
+                ),
+              ],
+            );
+          },
+        ),
+      );
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Не удалось открыть обучение: $e')),
+        );
+      }
+    }
+  }
+
   Future<void> _loadPushSettings() async {
     try {
-      final enabled = await ReminderSettingsRepository().isPushEnabled();
-      if (mounted) setState(() => pushEnabled = enabled);
-      if (enabled) {
+      final settings = await ReminderSettingsRepository().getPreferences();
+      if (mounted) {
+        setState(() {
+          pushEnabled = settings.pushEnabled;
+          pushReminderHour = settings.reminderHour;
+        });
+      }
+      if (settings.pushEnabled) {
         await PushNotificationService.instance.registerCurrentDevice();
       }
     } catch (e) {
@@ -96,8 +220,9 @@ class _HomeShellState extends State<HomeShell> {
             const SizedBox(width: 8),
             Text(
               'Годен',
-              style: Theme.of(context).textTheme.titleLarge
-                  ?.copyWith(fontWeight: FontWeight.w700),
+              style: Theme.of(
+                context,
+              ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700),
             ),
           ],
         ),
@@ -189,8 +314,9 @@ class _HomeShellState extends State<HomeShell> {
             children: [
               Text(
                 title,
-                style: Theme.of(context).textTheme.headlineMedium
-                    ?.copyWith(fontWeight: FontWeight.w700),
+                style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                  fontWeight: FontWeight.w700,
+                ),
               ),
               if (overview) ...[
                 const SizedBox(height: 6),
@@ -224,8 +350,9 @@ class _HomeShellState extends State<HomeShell> {
               ],
               Text(
                 overview ? 'Скоро истекает' : 'Все продукты',
-                style: Theme.of(context).textTheme.titleLarge
-                    ?.copyWith(fontWeight: FontWeight.w700),
+                style: Theme.of(
+                  context,
+                ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700),
               ),
               const SizedBox(height: 10),
               if (visibleItems.isEmpty)
@@ -332,8 +459,9 @@ class _HomeShellState extends State<HomeShell> {
     children: [
       Text(
         'Профиль',
-        style: Theme.of(context).textTheme.headlineMedium
-            ?.copyWith(fontWeight: FontWeight.w700),
+        style: Theme.of(
+          context,
+        ).textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w700),
       ),
       const SizedBox(height: 8),
       Text(
@@ -357,8 +485,9 @@ class _HomeShellState extends State<HomeShell> {
           subtitle: const Text('Общие продукты и совместное редактирование'),
           trailing: const Icon(Icons.chevron_right),
           onTap: () async {
-            await Navigator.of(context)
-                .push(MaterialPageRoute(builder: (_) => const FamilyPage()));
+            await Navigator.of(
+              context,
+            ).push(MaterialPageRoute(builder: (_) => const FamilyPage()));
             await reload();
           },
         ),
@@ -379,6 +508,22 @@ class _HomeShellState extends State<HomeShell> {
               : _setPushEnabled,
         ),
       ),
+      if (pushEnabled == true)
+        Card(
+          child: ListTile(
+            leading: const Icon(Icons.schedule_outlined),
+            title: const Text('Время уведомлений'),
+            subtitle: Text(
+              pushReminderHour == null
+                  ? 'Загрузка…'
+                  : 'Ежедневно около ${pushReminderHour!.toString().padLeft(2, '0')}:00 '
+                        '(проверка раз в час)',
+            ),
+            trailing: const Icon(Icons.chevron_right),
+            enabled: !pushSettingsBusy && pushReminderHour != null,
+            onTap: _chooseReminderHour,
+          ),
+        ),
     ],
   );
 
@@ -394,8 +539,9 @@ class _HomeShellState extends State<HomeShell> {
             children: [
               Text(
                 'Оформление',
-                style: Theme.of(context).textTheme.titleMedium
-                    ?.copyWith(fontWeight: FontWeight.w700),
+                style: Theme.of(
+                  context,
+                ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
               ),
               const SizedBox(height: 8),
               DropdownButtonFormField<ThemeMode>(
@@ -511,6 +657,58 @@ class _HomeShellState extends State<HomeShell> {
       setState(() => pushRegistrationError = e.toString());
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Не удалось изменить настройки push: $e')),
+      );
+    } finally {
+      if (mounted) setState(() => pushSettingsBusy = false);
+    }
+  }
+
+  Future<void> _chooseReminderHour() async {
+    final selected = await showModalBottomSheet<int>(
+      context: context,
+      builder: (context) => SafeArea(
+        child: SizedBox(
+          height: 360,
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.all(16),
+                child: Text(
+                  'Время напоминаний',
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+              ),
+              Expanded(
+                child: ListView.builder(
+                  itemCount: 24,
+                  itemBuilder: (context, hour) => ListTile(
+                    title: Text('${hour.toString().padLeft(2, '0')}:00'),
+                    trailing: hour == pushReminderHour
+                        ? const Icon(Icons.check)
+                        : null,
+                    onTap: () => Navigator.pop(context, hour),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (selected == null || selected == pushReminderHour) return;
+
+    setState(() {
+      pushSettingsBusy = true;
+      pushRegistrationError = null;
+    });
+    try {
+      await ReminderSettingsRepository().setReminderHour(selected);
+      if (mounted) setState(() => pushReminderHour = selected);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => pushRegistrationError = e.toString());
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Не удалось сохранить время уведомлений: $e')),
       );
     } finally {
       if (mounted) setState(() => pushSettingsBusy = false);
