@@ -1,0 +1,110 @@
+import 'dart:convert';
+
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:http/http.dart' as http;
+
+import '../products/product.dart';
+
+class GeminiRecipeService {
+  GeminiRecipeService();
+
+  static const _keyName = 'gemini_api_key';
+  static const _storage = FlutterSecureStorage();
+
+  Future<bool> hasApiKey() async =>
+      (await _storage.read(key: _keyName))?.isNotEmpty ?? false;
+
+  Future<void> saveApiKey(String key) async {
+    final trimmed = key.trim();
+    if (trimmed.isEmpty) {
+      await _storage.delete(key: _keyName);
+    } else {
+      await _storage.write(key: _keyName, value: trimmed);
+    }
+  }
+
+  Future<String> recommend(List<Product> products, String request) async {
+    final key = await _storage.read(key: _keyName);
+    if (key == null || key.isEmpty) {
+      throw StateError('Добавьте свой Gemini API key в настройках рецептов.');
+    }
+    if (products.isEmpty) {
+      throw StateError('Добавьте продукты на кухню, чтобы подобрать рецепты.');
+    }
+
+    final inventory = products
+        .map((product) {
+          final expiry = product.daysLeft < 0
+              ? 'просрочен на ${product.daysLeft.abs()} дн.'
+              : product.daysLeft == 0
+              ? 'годен до сегодня'
+              : 'годен ещё ${product.daysLeft} дн.';
+          return '- ${product.name} (${product.quantity} ${product.unit}, $expiry)';
+        })
+        .join('\n');
+
+    final uri = Uri.https(
+      'generativelanguage.googleapis.com',
+      '/v1beta/models/gemini-2.5-flash:generateContent',
+      {'key': key},
+    );
+    final response = await http.post(
+      uri,
+      headers: {'Content-Type': 'application/json'},
+      body: jsonEncode({
+        'systemInstruction': {
+          'parts': [
+            {
+              'text':
+                  'Ты — кулинарный помощник приложения «Годен». '
+                  'Предлагай безопасные, практичные рецепты по имеющимся продуктам. '
+                  'Сначала используй продукты с ближайшим сроком годности. '
+                  'Не советуй употреблять просроченные продукты. Отвечай по-русски, '
+                  'указывай ингредиенты с количеством и пошаговое приготовление.',
+            },
+          ],
+        },
+        'contents': [
+          {
+            'role': 'user',
+            'parts': [
+              {
+                'text':
+                    'Продукты:\n$inventory\n\nПожелания: '
+                    '${request.trim().isEmpty ? 'предложи несколько вариантов' : request.trim()}',
+              },
+            ],
+          },
+        ],
+        'generationConfig': {'temperature': 0.7, 'maxOutputTokens': 2048},
+      }),
+    );
+
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      if (response.statusCode == 400 || response.statusCode == 403) {
+        throw StateError(
+          'Gemini отклонил запрос. Проверьте API key и доступ к модели.',
+        );
+      }
+      throw StateError('Gemini временно недоступен (${response.statusCode}).');
+    }
+
+    final payload = jsonDecode(response.body) as Map<String, dynamic>;
+    final candidates = payload['candidates'] as List<dynamic>? ?? const [];
+    if (candidates.isEmpty) {
+      throw StateError('Gemini не вернул рецепт. Попробуйте изменить запрос.');
+    }
+    final content = candidates.first as Map<String, dynamic>;
+    final parts = content['content']?['parts'] as List<dynamic>? ?? const [];
+    final answer = parts
+        .whereType<Map<String, dynamic>>()
+        .map((part) => part['text'])
+        .whereType<String>()
+        .join('\n')
+        .trim();
+    if (answer.isEmpty) {
+      throw StateError('Gemini вернул пустой ответ. Попробуйте ещё раз.');
+    }
+    return answer;
+  }
+}

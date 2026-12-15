@@ -25,8 +25,12 @@ workflows:
       - name: Generate Android platform if missing
         script: |
           if [ ! -d android ]; then
-            flutter create --platforms=android --org com.goden.app .
+            flutter create --platforms=android --org com.goden .
           fi
+
+      - name: Configure Pushy Android integration
+        script: |
+          python3 tool/configure_pushy_android.py
 
       - name: Get Flutter dependencies
         script: |

@@ -1,39 +1,42 @@
-# Годен — Flutter MVP
+# Годен
 
-Первый исходный проект мобильного приложения «Годен». MagicPath остаётся макетом и интерактивным прототипом; этот архив — отдельная Flutter-кодовая база для Android и iOS.
+Мобильное приложение для учёта продуктов, семейного списка покупок и рецептов на основе Gemini.
 
-## Уже реализовано в исходниках
-- Подключение к проекту Supabase `vfdaovzbuebswxcnswif` через публичный publishable key.
+## Возможности
 - Регистрация и вход по email/паролю через Supabase Auth.
-- Главный экран с продуктами и счётчиками.
-- Добавление продукта с датой изготовления и датой «Годен до».
-- Автоматический расчёт оставшихся/просроченных дней.
-- Отметка продукта как использованного или выброшенного с записью истории.
-- Навигация Дом / Кухня / Рецепты / Профиль (часть разделов пока заглушки).
+- Добавление, редактирование и учёт продуктов; список обновляется между устройствами семьи.
+- Сканирование штрихкода с поиском названия и бренда в Open Food Facts.
+- Семейные аккаунты с кодом приглашения и совместным редактированием.
+- Помощник рецептов Gemini; API key хранится в защищённом хранилище устройства.
+- Pushy push-уведомления о сроках годности продуктов всей семьи.
 
 ## Запуск
-Требуется Flutter SDK 3.3+ и Android Studio / Xcode для соответствующей платформы.
+Требуется Flutter stable и Android Studio / Xcode для соответствующей платформы.
 
 ```bash
 flutter pub get
+flutter create --platforms=android --org com.goden .
+python3 tool/configure_pushy_android.py
 flutter run
 ```
 
-Для Android APK:
-```bash
-flutter build apk --release
-```
+Для Android package name должен быть `com.goden.goden`, как настроено в Pushy. Codemagic автоматически создаёт Android-проект и применяет Pushy-конфигурацию.
 
-Для iOS (нужен macOS с Xcode):
-```bash
-flutter build ios --release
-```
+Для iOS включите Push Notifications capability в Xcode, укажите bundle ID `goden_ios` и настройте APNs Auth Key в Pushy Dashboard. Сборка iOS требует macOS и настроенной подписи Apple.
 
 ## Безопасность
-В приложении используется только Supabase publishable key. Не добавляйте `service_role` или database password в мобильный клиент. Доступ к строкам ограничивается RLS-политиками в базе данных.
+В клиенте используются только Supabase publishable key, Pushy App ID и введённый самим пользователем Gemini key. Не добавляйте в приложение Pushy Secret API Key, Supabase service-role key или пароль базы данных.
 
-## Что ещё не подключено
-Сканирование штрихкодов, push-уведомления, полноценный экран рецептов, семейный доступ, редактирование продуктов и автоматические профили пользователей. Это следующие задачи разработки.
+## Supabase и Pushy
+Миграция `20261215070000_family_sharing.sql` добавляет семейные аккаунты, RLS и доступ к общим продуктам. Уведомления используют уже настроенную таблицу `device_tokens`, секреты `CRON_SECRET`/`PUSHY_API_KEY` и hourly-задачу `goden-expiry-push`.
 
-## Схема Supabase
-Таблицы: `profiles`, `products`, `product_history`, `reminder_settings`. Все четыре таблицы созданы с включённым RLS.
+```bash
+supabase link --project-ref vfdaovzbuebswxcnswif
+supabase functions deploy send-expiry-push --use-api --no-verify-jwt
+```
+
+Push-уведомления включаются пользователем в профиле. Доставка использует часовой пояс и время из `reminder_settings`; устройства семьи получают напоминания обо всех общих продуктах.
+
+Pushy App ID: `6b1e47917ca47b382f255af2`. Pushy Dashboard должен содержать Android package `com.goden.goden` и iOS bundle ID `goden_ios`. На iOS Pushy также требуется настроенный APNs Auth Key.
+
+Мобильное приложение хранит только Pushy device token в `device_tokens`; Pushy API key остаётся на стороне Supabase. Не добавляйте `PUSHY_API_KEY`, `CRON_SECRET` или Supabase service-role key в клиент или репозиторий.
